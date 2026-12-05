@@ -18,6 +18,24 @@ fn toOctal(n: u32) u32 {
     return std.math.cast(u32, result).?;
 }
 
+pub fn replace(in: u32, from: u32, to: u32) u32 {
+    var mutate = in;
+    var ret: u32 = 0;
+
+    var place: u32 = 1;
+    while (mutate != 0) {
+        var val = @mod(mutate, 10);
+        if (val == from)
+            val = to;
+
+        ret += val * place;
+        place *= 10;
+        mutate /= 10;
+    }
+
+    return ret;
+}
+
 pub const Button = union(enum) {
     append: u32,
     multiply: u32,
@@ -25,6 +43,17 @@ pub const Button = union(enum) {
     replace: struct { from: u32, to: u32 },
     oct,
     backspace,
+
+    pub fn apply(button: Button, in: u32) u32 {
+        return switch (button) {
+            .append => |val| (in * 10) + val,
+            .multiply => |val| in * val,
+            .divide => |val| @divFloor(in, val),
+            .replace => |r| replace(in, r.from, r.to),
+            .oct => toOctal(in),
+            .backspace => in / 10,
+        };
+    }
 
     pub fn fromStr(str: []const u8) ?Button {
         if (std.mem.eql(u8, str, "[oct]")) {
