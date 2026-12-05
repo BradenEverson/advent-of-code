@@ -23,8 +23,17 @@ pub fn replace(in: u32, from: u32, to: u32) u32 {
     var ret: u32 = 0;
 
     var place: u32 = 1;
+
+    var val = @mod(mutate, 10);
+    if (val == from)
+        val = to;
+
+    ret += val * place;
+    place *= 10;
+    mutate /= 10;
+
     while (mutate != 0) {
-        var val = @mod(mutate, 10);
+        val = @mod(mutate, 10);
         if (val == from)
             val = to;
 
@@ -56,9 +65,9 @@ pub const Button = union(enum) {
     }
 
     pub fn fromStr(str: []const u8) ?Button {
-        if (std.mem.eql(u8, str, "[oct]")) {
+        if (std.mem.find(u8, str, "[oct]") != null) {
             return .oct;
-        } else if (std.mem.eql(u8, str, "[bksp]")) {
+        } else if (std.mem.find(u8, str, "[bksp]") != null) {
             return .backspace;
         } else switch (str[1]) {
             '*' => {
@@ -85,6 +94,20 @@ pub const Button = union(enum) {
 var buttons: std.ArrayList(Button) = .empty;
 var numbers: std.AutoHashMapUnmanaged(u32, void) = .empty;
 
+const MAX_DEPTH: u32 = 3;
+
+pub fn combinations(alloc: std.mem.Allocator, depth: u32, curr: u32) !void {
+    try numbers.put(alloc, curr, {});
+
+    if (depth == MAX_DEPTH)
+        return;
+
+    for (buttons.items) |button| {
+        const new = button.apply(curr);
+        try combinations(alloc, depth + 1, new);
+    }
+}
+
 pub fn main(init: std.process.Init) !void {
     const alloc = init.gpa;
     defer buttons.deinit(alloc);
@@ -98,4 +121,15 @@ pub fn main(init: std.process.Init) !void {
             try buttons.append(alloc, button);
         }
     }
+
+    try combinations(alloc, 0, 0);
+
+    var sum: u32 = 0;
+
+    var vals = numbers.keyIterator();
+    while (vals.next()) |val| {
+        sum += val.*;
+    }
+
+    std.debug.print("{}\n", .{sum});
 }
