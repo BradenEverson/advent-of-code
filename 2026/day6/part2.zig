@@ -1,18 +1,6 @@
 const std = @import("std");
 const input = @embedFile("data/input");
 
-// This one, I think, will be a doozy
-// But I have an idea
-//
-// If we first collect the full connections
-// in the graph in an adjacency list representation
-// Then we can iterate first over the corners (only 2 connections)
-// Then we find connections to the corners to build out the
-// outer frame
-//
-// Then keep repeating under this constrain until we've found a location for
-// each!
-
 var grid: []?usize = undefined;
 var grid_length: usize = 0;
 
@@ -30,19 +18,6 @@ pub fn find(val: usize) struct { usize, usize } {
     }
 
     return .{ 0, 0 };
-}
-
-pub fn printGrid() void {
-    for (grid, 0..) |val, i| {
-        if (val) |v| {
-            std.debug.print(" {} ", .{v});
-        } else {
-            std.debug.print(" ? ", .{});
-        }
-
-        if (@mod(i + 1, grid_length) == 0)
-            std.debug.print("\n", .{});
-    }
 }
 
 var constraint_scratch: [4]usize = undefined;
@@ -121,8 +96,6 @@ pub fn fitsConstrains(con: []usize, corner: bool, frame: bool) usize {
         }
     }
 
-    printGrid();
-    std.debug.print("Nothing fits constraints {any} {}\n", .{ con, corner });
     return 0;
 }
 
@@ -212,28 +185,26 @@ pub fn main(init: std.process.Init) !void {
 
     var curr_dir: enum { right, down, left, up } = .right;
 
-    get(47, 30).* = 1;
-    remove(alloc, 1);
-
-    get(29, 59).* = 2;
-    remove(alloc, 2);
-
-    get(56, 35).* = 3;
-    remove(alloc, 3);
+    // get(47, 30).* = 1;
+    // remove(alloc, 1);
+    //
+    // get(29, 59).* = 2;
+    // remove(alloc, 2);
+    //
+    // get(56, 35).* = 3;
+    // remove(alloc, 3);
 
     while (vertices.size > 0) {
-        if (get(x, y).* == null) {
-            const cons = constraints(x, y);
+        const cons = constraints(x, y);
 
-            const is_corner =
-                ((x == grid_length - 1) or (x == 0)) and
-                ((y == grid_length - 1) or (y == 0));
+        const is_corner =
+            ((x == grid_length - 1) or (x == 0)) and
+            ((y == grid_length - 1) or (y == 0));
 
-            const fit = fitsConstrains(cons, is_corner, level == 0);
+        const fit = fitsConstrains(cons, is_corner, level == 0);
 
-            get(x, y).* = fit;
-            remove(alloc, fit);
-        }
+        get(x, y).* = fit;
+        remove(alloc, fit);
 
         if (x == grid_length - 1 - level and curr_dir == .right) {
             curr_dir = .down;
@@ -254,7 +225,8 @@ pub fn main(init: std.process.Init) !void {
         }
     }
 
-    printGrid();
+    const loc_2026 = find(2026);
+    const moved = .{ loc_2026.@"0" + 20, loc_2026.@"1" + 26 };
 
-    std.debug.print("{any}\n", .{find(2026)});
+    std.debug.print("{any}\n", .{moved});
 }
