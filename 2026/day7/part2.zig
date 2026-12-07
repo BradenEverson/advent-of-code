@@ -1,14 +1,12 @@
 const std = @import("std");
 const input = @embedFile("data/input");
 
-// I was BORN to do this problem, it a DAG baby
+// Maybe what we can do is pass through many times
+// and resolve all that we can at the current pass
 //
-// Go through each line and represent the graph
-// as a hashmap that connects to a tagged union
-// for coordinate, between, or offset
-//
-// Then once we pass through, we can recursively
-// find the location of SHOVEL
+// If something is solved somewhere else and would
+// replace the between, make the between instead
+// a between of the unsolved one
 
 const Coord = struct {
     x: i32,
