@@ -28,21 +28,21 @@ const Instruction = union(enum) {
     offset: struct { []const u8, i32, i32 },
     between: struct { []const u8, []const u8 },
 
-    pub fn getLocation(instr: Instruction) Coord {
+    pub fn getLocation(instr: Instruction) ?Coord {
         switch (instr) {
             .at => |at| return .{ .x = at.@"0", .y = at.@"1" },
             .offset => |offset| {
-                const from = instructions.get(offset.@"0").?;
-                const loc = getLocation(from);
+                const from = instructions.get(offset.@"0") orelse return null;
+                const loc = getLocation(from) orelse return null;
                 const off = Coord{ .x = offset.@"1", .y = offset.@"2" };
                 return loc.offset(off);
             },
             .between => |offset| {
-                const a = instructions.get(offset.@"0").?;
-                const b = instructions.get(offset.@"1").?;
+                const a = instructions.get(offset.@"0") orelse return null;
+                const b = instructions.get(offset.@"1") orelse return null;
 
-                const a_loc = getLocation(a);
-                const b_loc = getLocation(b);
+                const a_loc = getLocation(a) orelse return null;
+                const b_loc = getLocation(b) orelse return null;
 
                 return a_loc.between(b_loc);
             },
@@ -113,9 +113,9 @@ pub fn main(init: std.process.Init) !void {
         }
     }
 
-    const shovel_instr = instructions.get("X");
-
-    std.debug.print("{any}\n", .{shovel_instr});
-
-    std.debug.print("{}\n", .{shovel_instr.?.getLocation()});
+    var instrs = instructions.iterator();
+    while (instrs.next()) |instr| {
+        if (instr.value_ptr.getLocation()) |loc|
+            std.debug.print("{s},{},{}\n", .{ instr.key_ptr.*, loc.x, loc.y });
+    }
 }
