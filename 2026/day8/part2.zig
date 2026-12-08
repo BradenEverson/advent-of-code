@@ -1,12 +1,27 @@
 const std = @import("std");
 
-const seed = "123456789";
-const start = 60;
-const len = 16;
+// const seed = "123456789";
+// const start = 600;
+// const len = 16;
 
-// const seed = "abcde";
-// const start = 60;
-// const len = 8;
+const seed = "abcde";
+const start = 100000000;
+const len = 8;
+
+// Here's an idea
+
+pub fn levelAt(idx: usize) usize {
+    var level: usize = 0;
+
+    var s: usize = 0;
+
+    while (idx > s + level) {
+        level += 1;
+        s += level;
+    }
+
+    return level;
+}
 
 pub fn main(init: std.process.Init) !void {
     const alloc = init.gpa;
@@ -26,6 +41,4 @@ pub fn main(init: std.process.Init) !void {
 
         ptr += 1;
     }
-
-    std.debug.print("Pwrd: {s}\n", .{gen.items});
 }
