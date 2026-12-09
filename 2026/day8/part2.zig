@@ -1,14 +1,12 @@
 const std = @import("std");
 
-// const seed = "123456789";
-// const start = 600;
-// const len = 16;
+const seed = "gwcsktvn";
+const start = 100000000000000 + 1573;
+const len = 16;
 
-const seed = "abcde";
-const start = 100000000;
-const len = 8;
-
-// Here's an idea
+// const seed = "abcde";
+// const start = 100000000000000 + 60;
+// const len = 8;
 
 pub fn levelAt(idx: usize) usize {
     var level: usize = 0;
@@ -23,7 +21,45 @@ pub fn levelAt(idx: usize) usize {
     return level;
 }
 
+pub fn levelSum(level: usize) usize {
+    var res: usize = 0;
+    for (0..level) |i| {
+        res += i + 1;
+    }
+
+    return res;
+}
+
+pub fn levelIdx(idx: usize) usize {
+    return idx - levelSum(levelAt(idx));
+}
+
+pub fn levelSize(level: usize) usize {
+    return level + 1;
+}
+
+pub fn charAt(idx: usize) u8 {
+    // Our base case
+    if (idx < seed.len)
+        return seed[idx];
+
+    // our not so base case
+    // get the level, that's the starting idx
+    // of that level as a whole. Then from there
+    // you add on a reverse of the level size to
+    // get the sub index thing? Idk maybe that'll work
+
+    const level = levelAt(idx - seed.len);
+    const size = levelSize(level);
+    const level_idx = levelIdx(idx - seed.len);
+
+    return charAt(level + (size - level_idx - 1));
+}
+
 pub fn main(init: std.process.Init) !void {
+    // for (0..10) |i| {
+    //     std.debug.print("{}\n", .{levelIdx(i)});
+    // }
     const alloc = init.gpa;
 
     var gen: std.ArrayList(u8) = .empty;
@@ -31,14 +67,8 @@ pub fn main(init: std.process.Init) !void {
 
     try gen.appendSlice(alloc, seed);
 
-    var ptr: usize = 0;
-
-    while (gen.items.len < start + len) {
-        const s = ptr + ptr;
-        for (0..ptr + 1) |i| {
-            try gen.append(alloc, gen.items[s - i]);
-        }
-
-        ptr += 1;
+    for (start - 1..start - 1 + len) |i| {
+        std.debug.print("{c}", .{charAt(i)});
     }
+    std.debug.print("\n", .{});
 }
