@@ -1,5 +1,5 @@
 const std = @import("std");
-const input = @embedFile("data/test");
+const input = @embedFile("data/test2");
 
 var grid: std.ArrayList([]?Constraint) = .empty;
 
@@ -12,10 +12,101 @@ const Constraint = enum {
     f,
     j,
     wall,
+
+    // Generic constraints for pattern mapping
+    up_connection,
+    down_connection,
+    left_connection,
+    right_connection,
+
+    up_blocked,
+    down_blocked,
+    left_blocked,
+    right_blocked,
 };
 
+pub fn printLine(line: []?Constraint) void {
+    for (line) |cons| {
+        if (cons) |c| {
+            const char: u8 = switch (c) {
+                .obstacle => '#',
+                .vertical_trace => '|',
+                .horizontal_trace => '-',
+                .seven => '7',
+                .j => 'J',
+                .f => 'F',
+                .l => 'L',
+                else => '.',
+            };
+
+            std.debug.print("{c}", .{char});
+        } else {
+            std.debug.print(".", .{});
+        }
+    }
+
+    std.debug.print("\n", .{});
+}
+
 pub fn constraintFits(a: ?Constraint, b: ?Constraint) bool {
-    return a == b or (a == null and b != .wall) or (b == null and a != .wall);
+    // B is the mapping, so if a spot in it is null, a can
+    // be anything. This is not the same for a, as a must
+    // match the pattern of b
+    const direct_match = a == b or b == null;
+
+    const connection_match = b == .up_connection and (a == .l or a == .j or a == .vertical_trace) or
+        b == .down_connection and (a == .f or a == .seven or a == .vertical_trace) or
+        b == .right_connection and (a == .f or a == .l or a == .horizontal_trace) or
+        b == .left_connection and (a == .j or a == .seven or a == .horizontal_trace);
+
+    const is_solid = a == .wall or a == .obstacle;
+
+    const blocking_match =
+        b == .up_blocked and (is_solid or a == .l or a == .j or a == .horizontal_trace) or
+        b == .down_blocked and (is_solid or a == .f or a == .seven or a == .horizontal_trace) or
+        b == .left_blocked and (is_solid or a == .seven or a == .j or a == .vertical_trace) or
+        b == .right_blocked and (is_solid or a == .l or a == .f or a == .vertical_trace);
+
+    return direct_match or connection_match or blocking_match;
+}
+
+const Dir = enum { up, down, left, right };
+
+fn opposite(d: Dir) Dir {
+    return switch (d) {
+        .up => .down,
+        .down => .up,
+        .left => .right,
+        .right => .left,
+    };
+}
+
+fn connects(c: Constraint, d: Dir) bool {
+    return switch (d) {
+        .up => c == .vertical_trace or c == .l or c == .j,
+        .down => c == .vertical_trace or c == .f or c == .seven,
+        .left => c == .horizontal_trace or c == .j or c == .seven,
+        .right => c == .horizontal_trace or c == .l or c == .f,
+    };
+}
+
+fn pieceConsistent(piece: Constraint, cons: Constraints) bool {
+    const sides = [_]struct { d: Dir, n: ?Constraint }{
+        .{ .d = .up, .n = cons.up },
+        .{ .d = .down, .n = cons.down },
+        .{ .d = .left, .n = cons.left },
+        .{ .d = .right, .n = cons.right },
+    };
+
+    for (sides) |side| {
+        const neighbor = side.n orelse continue;
+        const neighbor_connects = connects(neighbor, opposite(side.d));
+
+        if (connects(piece, side.d) != neighbor_connects)
+            return false;
+    }
+
+    return true;
 }
 
 const Constraints = struct {
@@ -104,7 +195,85 @@ const known_mappings: []const DeductionMapping = &[_]DeductionMapping{
         },
         .maps_to = .j,
     },
+
+    // When there is something over there we gotta connect to
+    .{
+        .cons = Constraints{
+            .left = .right_connection,
+            .right = .left_connection,
+        },
+        .maps_to = .horizontal_trace,
+    },
+    .{
+        .cons = Constraints{
+            .up = .down_connection,
+            .down = .up_connection,
+        },
+        .maps_to = .vertical_trace,
+    },
+
+    // Obstacles
+    .{
+        .cons = Constraints{
+            .left = .left_blocked,
+            .up = .up_blocked,
+        },
+        .maps_to = .f,
+    },
+
+    .{
+        .cons = Constraints{
+            .right = .right_blocked,
+            .up = .up_blocked,
+        },
+        .maps_to = .seven,
+    },
+
+    .{
+        .cons = Constraints{
+            .right = .right_blocked,
+            .down = .down_blocked,
+        },
+        .maps_to = .j,
+    },
+
+    .{
+        .cons = Constraints{
+            .left = .left_blocked,
+            .down = .down_blocked,
+        },
+        .maps_to = .l,
+    },
 };
+
+const CornerMapping = struct {
+    cons: Constraints,
+    candidates: []const Constraint,
+};
+
+const corner_mappings: []const CornerMapping = &[_]CornerMapping{
+    .{ .cons = .{ .up = .down_connection, .left = .right_connection }, .candidates = &.{.j} },
+    .{ .cons = .{ .up = .down_connection, .right = .left_connection }, .candidates = &.{.l} },
+    .{ .cons = .{ .down = .up_connection, .left = .right_connection }, .candidates = &.{.seven} },
+    .{ .cons = .{ .down = .up_connection, .right = .left_connection }, .candidates = &.{.f} },
+
+    .{ .cons = .{ .up = .down_connection, .down = .down_blocked }, .candidates = &.{ .l, .j } },
+    .{ .cons = .{ .down = .up_connection, .up = .up_blocked }, .candidates = &.{ .f, .seven } },
+    .{ .cons = .{ .left = .right_connection, .right = .right_blocked }, .candidates = &.{ .j, .seven } },
+    .{ .cons = .{ .right = .left_connection, .left = .left_blocked }, .candidates = &.{ .l, .f } },
+};
+
+fn onlyConsistent(candidates: []const Constraint, cons: Constraints) ?Constraint {
+    var found: ?Constraint = null;
+    for (candidates) |piece| {
+        if (!pieceConsistent(piece, cons))
+            continue;
+        if (found != null)
+            return null;
+        found = piece;
+    }
+    return found;
+}
 
 /// Returns true if we changed something, orelse false
 pub fn deduce(x: usize, y: usize) bool {
@@ -114,8 +283,17 @@ pub fn deduce(x: usize, y: usize) bool {
 
     const cons = constraints(x, y);
     for (known_mappings) |mapping| {
-        if (cons.fits(mapping.cons)) {
+        if (cons.fits(mapping.cons) and pieceConsistent(mapping.maps_to, cons)) {
             set(x, y, mapping.maps_to);
+            return true;
+        }
+    }
+
+    for (corner_mappings) |mapping| {
+        if (!cons.fits(mapping.cons))
+            continue;
+        if (onlyConsistent(mapping.candidates, cons)) |piece| {
+            set(x, y, piece);
             return true;
         }
     }
@@ -144,8 +322,8 @@ pub fn main(init: std.process.Init) !void {
                 'F' => .f,
                 'L' => .l,
                 '#' => .obstacle,
-                '-' => .vertical_trace,
-                '|' => .horizontal_trace,
+                '|' => .vertical_trace,
+                '-' => .horizontal_trace,
                 else => null,
             };
 
@@ -167,5 +345,5 @@ pub fn main(init: std.process.Init) !void {
     }
 
     for (grid.items) |line|
-        std.debug.print("{any}\n", .{line});
+        printLine(line);
 }
