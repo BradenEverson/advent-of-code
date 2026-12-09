@@ -244,6 +244,21 @@ const known_mappings: []const DeductionMapping = &[_]DeductionMapping{
         },
         .maps_to = .l,
     },
+
+    .{
+        .cons = Constraints{
+            .up = .up_blocked,
+            .down = .down_blocked,
+        },
+        .maps_to = .horizontal_trace,
+    },
+    .{
+        .cons = Constraints{
+            .left = .left_blocked,
+            .right = .right_blocked,
+        },
+        .maps_to = .vertical_trace,
+    },
 };
 
 const CornerMapping = struct {
