@@ -1,5 +1,5 @@
 const std = @import("std");
-const input = @embedFile("data/test2");
+const input = @embedFile("data/input");
 
 var grid: std.ArrayList([]?Constraint) = .empty;
 
@@ -316,6 +316,26 @@ pub fn deduce(x: usize, y: usize) bool {
     return false;
 }
 
+/// Base print time of a trace tile in microseconds. Empty spots and
+/// obstacles aren't printed.
+fn baseTime(c: ?Constraint) u64 {
+    const tile = c orelse return 0;
+    return switch (tile) {
+        .vertical_trace => 2,
+        .horizontal_trace => 3,
+        .f => 5,
+        .seven => 7,
+        .l => 11,
+        .j => 13,
+        else => 0,
+    };
+}
+
+fn timeOf(x: usize, y: usize) u64 {
+    const factor: u64 = 1 + @as(u64, y) + 1000 * @as(u64, x);
+    return baseTime(grid.items[y][x]) * factor;
+}
+
 pub fn main(init: std.process.Init) !void {
     const alloc = init.gpa;
 
@@ -361,4 +381,14 @@ pub fn main(init: std.process.Init) !void {
 
     for (grid.items) |line|
         printLine(line);
+
+    var time: u64 = 0;
+
+    for (0..grid.items.len) |y| {
+        for (0..grid.items[y].len) |x| {
+            time += timeOf(x, y);
+        }
+    }
+
+    std.debug.print("Time: {}\n", .{time});
 }
