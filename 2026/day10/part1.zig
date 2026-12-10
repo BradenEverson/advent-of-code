@@ -1,5 +1,5 @@
 const std = @import("std");
-const input = @embedFile("data/test");
+const input = @embedFile("data/input");
 
 // This one, at least how it sounds, should really just be A* (if possible since there's technically
 // many different goals in a grid)
@@ -15,6 +15,19 @@ const Coord = struct {
 
         return x + y;
     }
+
+    pub fn up(a: Coord) Coord {
+        return .{ .x = a.x, .y = a.y - 1 };
+    }
+    pub fn down(a: Coord) Coord {
+        return .{ .x = a.x, .y = a.y + 1 };
+    }
+    pub fn left(a: Coord) Coord {
+        return .{ .x = a.x - 1, .y = a.y };
+    }
+    pub fn right(a: Coord) Coord {
+        return .{ .x = a.x + 1, .y = a.y };
+    }
 };
 const Thing = enum {
     robot,
@@ -22,6 +35,16 @@ const Thing = enum {
     goal,
     wall,
 };
+
+const Candidate = struct {
+    g: usize,
+    h: usize,
+    coord: Coord,
+};
+
+pub fn ordCandidate(_: void, a: Candidate, b: Candidate) std.math.Order {
+    return std.math.order(a.g + a.h, b.g + b.h);
+}
 
 const Maze = struct {
     grid: std.ArrayList([]const u8) = .empty,
@@ -63,11 +86,50 @@ const Maze = struct {
         }
     }
 
-    pub fn lowestCost(self: *const Maze, alloc: std.mem.Allocator) !u32 {
-        _ = self;
-        _ = alloc;
+    pub fn shortestCostPathTo(self: *const Maze, alloc: std.mem.Allocator, start: Coord, end: Coord) !usize {
+        var open_set: std.PriorityQueue(Candidate, void, ordCandidate) = .empty;
+        defer open_set.deinit(alloc);
 
-        return 1;
+        try open_set.push(alloc, .{ .coord = start, .g = 0, .h = start.dist(end) });
+
+        var closed_set: std.AutoArrayHashMapUnmanaged(Coord, void) = .empty;
+        defer closed_set.deinit(alloc);
+
+        while (open_set.pop()) |candidate| {
+            const checks = [4]Coord{
+                candidate.coord.up(),
+                candidate.coord.down(),
+                candidate.coord.left(),
+                candidate.coord.right(),
+            };
+
+            for (checks) |check| {
+                if (check.dist(end) == 0) {
+                    return candidate.g + 1;
+                }
+
+                if (self.get(check.x, check.y) == .empty and !closed_set.contains(check)) {
+                    try open_set.push(alloc, .{
+                        .coord = check,
+                        .h = check.dist(end),
+                        .g = candidate.g + 1,
+                    });
+                }
+            }
+
+            try closed_set.put(alloc, candidate.coord, {});
+        }
+
+        return 0;
+    }
+
+    pub fn lowestCost(self: *const Maze, alloc: std.mem.Allocator) !usize {
+        var cost: usize = 0;
+
+        for (self.robot_goal_pairs.items) |rgp|
+            cost += try self.shortestCostPathTo(alloc, rgp.r, rgp.g);
+
+        return cost;
     }
 
     pub fn deinit(self: *Maze, alloc: std.mem.Allocator) void {
@@ -105,7 +167,7 @@ pub fn main(init: std.process.Init) !void {
     try mazes.append(alloc, working_maze);
     working_maze = .{};
 
-    var cost_prod: u32 = 1;
+    var cost_prod: usize = 1;
 
     for (mazes.items) |maze| {
         // for (maze.robot_goal_pairs.items) |rgp|
