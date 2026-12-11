@@ -1,5 +1,5 @@
 const std = @import("std");
-const input = @embedFile("data/test");
+const input = @embedFile("data/input");
 
 // I think that A* can still do the job??? h could be the sum of all
 // manhattan distances perhaps.
@@ -14,6 +14,15 @@ const Coord = struct {
         const y = if (a.y > b.y) a.y - b.y else b.y - a.y;
 
         return x + y;
+    }
+
+    pub fn go(a: Coord, dir: Direction) Coord {
+        return switch (dir) {
+            .left => a.left(),
+            .right => a.right(),
+            .down => a.down(),
+            .up => a.up(),
+        };
     }
 
     pub fn up(a: Coord) Coord {
@@ -36,33 +45,62 @@ const Thing = enum {
     wall,
 };
 
-const Candidate = struct {
-    gs: []usize,
-    hs: []usize,
-    coords: []Coord,
+const MAX_ROBOTS: usize = 16;
 
-    pub fn deinit(self: *Candidate, alloc: std.mem.Allocator) void {
-        alloc.free(self.gs);
-        alloc.free(self.hs);
-        alloc.free(self.coords);
+const State = struct {
+    robots: [MAX_ROBOTS]Coord,
+
+    len: usize = 0,
+};
+
+const Direction = enum {
+    up,
+    down,
+    left,
+    right,
+};
+
+const Candidate = struct {
+    g: usize,
+    h: usize,
+    state: State,
+
+    pub fn next(
+        curr: Candidate,
+        grid: *const Maze,
+        dir: Direction,
+    ) Candidate {
+        var new_curr = Candidate{
+            .g = curr.g + 1,
+            .h = 0,
+            .state = .{
+                .robots = @splat(.{ .x = 0, .y = 0 }),
+                .len = curr.state.len,
+            },
+        };
+
+        for (curr.state.robots[0..curr.state.len], 0..) |coord, i| {
+            const candidate = coord.go(dir);
+
+            const thing_at = grid.get(candidate.x, candidate.y);
+            if (thing_at == .empty or thing_at == .goal or thing_at == .robot) {
+                new_curr.state.robots[i] = candidate;
+                new_curr.h = @max(new_curr.h, candidate.dist(grid.robot_goal_pairs.items[i].g));
+            } else {
+                new_curr.state.robots[i] = coord;
+                new_curr.h = @max(new_curr.h, coord.dist(grid.robot_goal_pairs.items[i].g));
+            }
+        }
+
+        return new_curr;
     }
 };
 
 pub fn ordCandidate(_: void, a: Candidate, b: Candidate) std.math.Order {
-    var a_score: usize = 0;
-    var b_score: usize = 0;
-
-    for (a.hs) |h|
-        a_score += h;
-    for (a.gs) |g|
-        a_score += g;
-
-    for (b.hs) |h|
-        b_score += h;
-    for (b.gs) |g|
-        b_score += g;
-
-    return std.math.order(a_score, b_score);
+    return switch (std.math.order(a.g + a.h, b.g + b.h)) {
+        .eq => std.math.order(a.h, b.h),
+        else => |ord| ord,
+    };
 }
 
 const Maze = struct {
@@ -109,29 +147,43 @@ const Maze = struct {
         var open_set: std.PriorityQueue(Candidate, void, ordCandidate) = .empty;
         defer open_set.deinit(alloc);
 
-        const start_pos = try alloc.alloc(Coord, self.robot_goal_pairs.items.len);
-        defer alloc.free(start_pos);
-        for (start_pos, 0..) |*p, i|
-            p.* = self.robot_goal_pairs.items[i].g;
+        var start_candidate = Candidate{
+            .g = 0,
+            .h = 0,
+            .state = .{
+                .robots = @splat(.{ .x = 0, .y = 0 }),
+                .len = 0,
+            },
+        };
 
-        const gs = try alloc.alloc(usize, self.robot_goal_pairs.items.len);
-        defer alloc.free(gs);
-        for (gs) |*g|
-            g.* = 0;
+        for (self.robot_goal_pairs.items, 0..) |rpg, i| {
+            start_candidate.state.robots[i] = rpg.r;
+            start_candidate.h = @max(start_candidate.h, rpg.r.dist(rpg.g));
+            start_candidate.state.len += 1;
+        }
 
-        const hs = try alloc.alloc(usize, self.robot_goal_pairs.items.len);
-        defer alloc.free(hs);
-        for (hs, 0..) |*h, i|
-            h.* = self.robot_goal_pairs.items[i].r.dist(self.robot_goal_pairs.items[i].g);
+        try open_set.push(alloc, start_candidate);
 
-        try open_set.push(alloc, .{ .coords = start_pos, .gs = gs, .hs = hs });
-
-        var closed_set: std.AutoArrayHashMapUnmanaged(Coord, void) = .empty;
+        var closed_set: std.AutoArrayHashMapUnmanaged(State, void) = .empty;
         defer closed_set.deinit(alloc);
 
         while (open_set.pop()) |candidate| {
-            std.debug.print("{any}\n", .{candidate});
-            // TODO: Try all 4 directions
+            if (closed_set.contains(candidate.state)) {
+                continue;
+            }
+            const directions = [4]Direction{ .up, .down, .left, .right };
+            for (directions) |dir| {
+                const new_state = candidate.next(self, dir);
+                if (!closed_set.contains(new_state.state)) {
+                    if (new_state.h == 0) {
+                        return new_state.g;
+                    }
+
+                    try open_set.push(alloc, new_state);
+                }
+            }
+
+            try closed_set.put(alloc, candidate.state, {});
         }
 
         return 0;
